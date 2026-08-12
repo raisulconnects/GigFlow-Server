@@ -1,17 +1,6 @@
 import { env, isProduction } from "./config/env";
-import { createApp } from "./app";
+import app from "./app";
 import { prisma } from "./lib/prisma";
-
-const app = createApp();
-
-const server = app.listen(env.PORT, () => {
-  if (isProduction) {
-    console.log(`GigFlow API listening on ${env.API_BASE_URL}`);
-  } else {
-    console.log(`GigFlow API listening on http://localhost:${env.PORT}`);
-  }
-  console.log(`API docs available at http://localhost:${env.PORT}/api/docs`);
-});
 
 async function checkDatabaseConnection() {
   try {
@@ -22,21 +11,34 @@ async function checkDatabaseConnection() {
   }
 }
 
-void checkDatabaseConnection();
-
-async function shutdown(signal: string) {
-  console.log(`\n${signal} received. Shutting down gracefully...`);
-  server.close(async () => {
-    await prisma.$disconnect();
-    process.exit(0);
+if (process.env.VERCEL !== "1") {
+  const server = app.listen(env.PORT, () => {
+    if (isProduction) {
+      console.log(`GigFlow API listening on ${env.API_BASE_URL}`);
+    } else {
+      console.log(`GigFlow API listening on http://localhost:${env.PORT}`);
+    }
+    console.log(`API docs available at http://localhost:${env.PORT}/api/docs`);
   });
 
-  const forceExit = setTimeout(() => {
-    console.error("Forced shutdown after timeout.");
-    process.exit(1);
-  }, 10_000);
-  forceExit.unref();
-}
+  void checkDatabaseConnection();
 
-process.on("SIGTERM", () => void shutdown("SIGTERM"));
-process.on("SIGINT", () => void shutdown("SIGINT"));
+  async function shutdown(signal: string) {
+    console.log(`\n${signal} received. Shutting down gracefully...`);
+    server.close(async () => {
+      await prisma.$disconnect();
+      process.exit(0);
+    });
+
+    const forceExit = setTimeout(() => {
+      console.error("Forced shutdown after timeout.");
+      process.exit(1);
+    }, 10_000);
+    forceExit.unref();
+  }
+
+  process.on("SIGTERM", () => void shutdown("SIGTERM"));
+  process.on("SIGINT", () => void shutdown("SIGINT"));
+} else {
+  void checkDatabaseConnection();
+}
